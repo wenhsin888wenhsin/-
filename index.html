@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>會議室與簡報室預約系統 | SpaceBook</title>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- FullCalendar CSS via CDN (included inside index.global.min.js, but standard styles are loaded dynamically, or we override them) -->
+  
+  <!-- Toastify CSS -->
+  <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+  
+  <!-- Custom Styling -->
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+
+  <!-- App Container -->
+  <div class="app-container">
+    
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-logo">
+            <i data-lucide="calendar-check-2"></i>
+          </div>
+          <div class="brand-info">
+            <h1>SpaceBook</h1>
+            <span>共享空間預約</span>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Navigation -->
+      <nav class="sidebar-nav">
+        <ul>
+          <li>
+            <a href="#" class="nav-item active" id="nav-calendar-btn" onclick="switchView('calendar')">
+              <i data-lucide="layout-dashboard"></i>
+              <span>預約看板</span>
+            </a>
+          </li>
+          <li>
+            <a href="#" class="nav-item" id="nav-bookings-btn" onclick="switchView('bookings')">
+              <i data-lucide="list-todo"></i>
+              <span>預約管理</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+      
+      <!-- Admin Mode Switch -->
+      <div class="admin-panel">
+        <div class="admin-header">
+          <div class="admin-title">
+            <i data-lucide="shield-check"></i>
+            <span>管理員模式</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="admin-mode-toggle" onchange="toggleAdminMode()">
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <p class="admin-desc">開啟後修改/取消預約免輸入 PIN 碼，並可查看全部記錄。</p>
+      </div>
+
+      <!-- Notification Simulator -->
+      <div class="notification-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <i data-lucide="bell-ring"></i>
+            <span>通知模擬日誌 (Slack / Email)</span>
+          </div>
+          <button class="clear-btn" onclick="clearNotificationLogs()" title="清除日誌">
+            <i data-lucide="trash-2"></i>
+          </button>
+        </div>
+        <div class="log-container" id="notification-logs">
+          <!-- Dynamically populated -->
+          <div class="log-empty">
+            <i data-lucide="info"></i>
+            <p>暫無通知發送紀錄。<br>當新增、修改或取消預約時，系統會在此模擬發送通知。</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      
+      <!-- Header -->
+      <header class="main-header">
+        <div class="header-title">
+          <h2 id="current-view-title">預約看板</h2>
+          <p id="current-view-subtitle">請點擊空白時段或按「新增預約」按鈕來建立預約。</p>
+        </div>
+        
+        <div class="header-actions">
+          
+          <!-- Room Selector Switch (Calendar view only) -->
+          <div class="room-selector-wrapper" id="room-selector-wrapper">
+            <div class="room-slider-indicator"></div>
+            <button class="room-btn active" id="room-btn-meeting" onclick="selectRoom('meeting_room')">
+              <i data-lucide="users"></i>
+              會議室
+            </button>
+            <button class="room-btn" id="room-btn-briefing" onclick="selectRoom('briefing_room')">
+              <i data-lucide="presentation"></i>
+              簡報室
+            </button>
+          </div>
+
+          <!-- Quick Add Button -->
+          <button class="btn btn-primary" id="quick-add-btn" onclick="openReservationModal()">
+            <i data-lucide="plus"></i>
+            <span>新增預約</span>
+          </button>
+
+          <!-- Theme Toggle Button -->
+          <button class="theme-toggle-btn" onclick="toggleTheme()" id="theme-toggle-btn" title="切換深淺色主題">
+            <i data-lucide="sun" id="theme-icon-sun"></i>
+            <i data-lucide="moon" id="theme-icon-moon" style="display: none;"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Calendar Dashboard View -->
+      <section class="content-view active" id="calendar-view-section">
+        <div class="room-banner" id="room-banner">
+          <div class="room-banner-info">
+            <h3 id="banner-room-title">會議室 (Meeting Room)</h3>
+            <p id="banner-room-desc">可容納15-20人，備有大型螢幕，適合會議、簡報、訓練。</p>
+          </div>
+          <div class="room-banner-stats">
+            <div class="stat-card">
+              <span class="stat-num" id="stat-today-count">0</span>
+              <span class="stat-label">今日預約</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-num" id="stat-week-count">0</span>
+              <span class="stat-label">本週預約</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Calendar Container -->
+        <div class="calendar-card">
+          <div id="calendar"></div>
+        </div>
+      </section>
+
+      <!-- Booking Management View -->
+      <section class="content-view" id="bookings-view-section" style="display: none;">
+        <div class="management-toolbar">
+          <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="text" id="booking-search" placeholder="搜尋預約單位或事由..." oninput="renderBookingsList()">
+          </div>
+          
+          <div class="filter-group">
+            <select id="booking-filter-room" onchange="renderBookingsList()">
+              <option value="all">所有空間</option>
+              <option value="meeting_room">會議室</option>
+              <option value="briefing_room">簡報室</option>
+            </select>
+
+            <select id="booking-filter-dept" onchange="renderBookingsList()">
+              <!-- Dynamically populated -->
+              <option value="all">所有單位</option>
+            </select>
+
+            <select id="booking-filter-time" onchange="renderBookingsList()">
+              <option value="upcoming">未來的預約</option>
+              <option value="past">過去的紀錄</option>
+              <option value="all">全部記錄</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Bookings List Table/Cards -->
+        <div class="bookings-grid" id="bookings-list-container">
+          <!-- Dynamically populated -->
+        </div>
+      </section>
+      
+      <!-- Footer Info -->
+      <footer class="main-footer">
+        <p>© 2026 SpaceBook 空間預約系統. Powered by Antigravity.</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Reservation Modal (Create / Edit) -->
+  <div class="modal-backdrop" id="reservation-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <i data-lucide="calendar-plus" id="modal-icon"></i>
+          <h3 id="modal-title">新增預約</h3>
+        </div>
+        <button class="close-btn" onclick="closeReservationModal()">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <form id="reservation-form" onsubmit="handleReservationSubmit(event)">
+          <!-- Hidden Fields -->
+          <input type="hidden" id="res-id" value="">
+
+          <!-- Room Selection -->
+          <div class="form-group">
+            <label for="res-room">預約空間 <span class="required">*</span></label>
+            <div class="custom-select-wrapper">
+              <select id="res-room" required>
+                <option value="meeting_room">會議室 (Meeting Room)</option>
+                <option value="briefing_room">簡報室 (Briefing Room)</option>
+              </select>
+              <i data-lucide="chevron-down" class="select-arrow"></i>
+            </div>
+          </div>
+
+          <!-- Department Selection -->
+          <div class="form-group">
+            <label for="res-dept">預約單位 <span class="required">*</span></label>
+            <div class="dept-input-container">
+              <div class="custom-select-wrapper">
+                <select id="res-dept" onchange="handleDeptSelectChange(this)" required>
+                  <option value="" disabled selected>請選擇預約單位...</option>
+                  <option value="行銷部">行銷部</option>
+                  <option value="研發部">研發部</option>
+                  <option value="業務部">業務部</option>
+                  <option value="人事行政部">人事行政部</option>
+                  <option value="財務部">財務部</option>
+                  <option value="設計部">設計部</option>
+                  <option value="營運部">營運部</option>
+                  <option value="custom">-- 自訂輸入 --</option>
+                </select>
+                <i data-lucide="chevron-down" class="select-arrow"></i>
+              </div>
+              <input type="text" id="res-dept-custom" placeholder="請輸入自訂預約單位名稱" class="dept-custom-input hidden">
+            </div>
+          </div>
+
+          <!-- Date Selector -->
+          <div class="form-group">
+            <label for="res-date">預約日期 <span class="required">*</span></label>
+            <div class="input-icon-wrapper">
+              <i data-lucide="calendar"></i>
+              <input type="date" id="res-date" required onchange="validateFormTime()">
+            </div>
+            <span class="form-help">不可預約過去的時間。</span>
+          </div>
+
+          <!-- Time Selector Row -->
+          <div class="form-row">
+            <div class="form-group col">
+              <label for="res-start-time">開始時間 <span class="required">*</span></label>
+              <div class="custom-select-wrapper">
+                <select id="res-start-time" required onchange="handleStartTimeChange()">
+                  <!-- Dynamically populated 30-min intervals -->
+                </select>
+                <i data-lucide="clock" class="select-arrow"></i>
+              </div>
+            </div>
+            <div class="form-group col">
+              <label for="res-end-time">結束時間 <span class="required">*</span></label>
+              <div class="custom-select-wrapper">
+                <select id="res-end-time" required onchange="validateFormTime()">
+                  <!-- Dynamically populated 30-min intervals -->
+                </select>
+                <i data-lucide="clock" class="select-arrow"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- Purpose -->
+          <div class="form-group">
+            <label for="res-purpose">會議事由 / 備註</label>
+            <textarea id="res-purpose" rows="3" placeholder="例如：雙週進度會議、新產品發表排練..."></textarea>
+          </div>
+
+          <!-- PIN Passcode for edit/delete -->
+          <div class="form-group">
+            <label for="res-pin">管理 PIN 碼 (4 位數字) <span class="required">*</span></label>
+            <div class="pin-input-group">
+              <input type="text" id="res-pin" maxlength="4" pattern="\d{4}" placeholder="請輸入4位數字密碼" required>
+              <button type="button" class="btn btn-secondary" onclick="generateRandomPin()">
+                <i data-lucide="refresh-cw"></i> 隨機產生
+              </button>
+            </div>
+            <span class="form-help">修改或取消此預約時需要此 PIN 碼，請妥善記下。</span>
+          </div>
+
+          <!-- Error Message Display -->
+          <div class="form-error-msg hidden" id="form-error-banner">
+            <i data-lucide="alert-triangle"></i>
+            <span id="form-error-text">該時段已存在其他預約，請選擇其他時段。</span>
+          </div>
+
+          <!-- Form Actions -->
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeReservationModal()">取消</button>
+            <button type="submit" class="btn btn-primary" id="submit-booking-btn">確認預約</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIN Passcode Verification Modal -->
+  <div class="modal-backdrop" id="passcode-modal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <i data-lucide="lock" class="lock-icon"></i>
+          <h3>身份驗證</h3>
+        </div>
+        <button class="close-btn" onclick="closePasscodeModal()">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="verification-text">修改或取消預約需要驗證原預約設定的 4 位數 PIN 碼。</p>
+        <div class="verification-details" id="verification-details-summary">
+          <!-- Dynamically populated: e.g. "行銷部: 14:00 - 15:30" -->
+        </div>
+        
+        <form id="passcode-form" onsubmit="handlePasscodeSubmit(event)">
+          <div class="form-group align-center">
+            <label for="verify-pin">請輸入 4 位數 PIN 碼</label>
+            <input type="password" id="verify-pin" class="verify-pin-input" maxlength="4" pattern="\d{4}" inputmode="numeric" required autofocus placeholder="••••">
+            <div class="form-error-msg hidden" id="verify-error-banner">
+              <i data-lucide="x-circle"></i>
+              <span>PIN 碼錯誤，驗證失敗！</span>
+            </div>
+          </div>
+          
+          <div class="form-actions space-between">
+            <button type="button" class="btn btn-secondary" onclick="closePasscodeModal()">取消</button>
+            <button type="submit" class="btn btn-primary" id="verify-confirm-btn">驗證並執行</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Third Party Scripts -->
+  <!-- FullCalendar JS Bundle (including core, daygrid, timegrid, interaction) -->
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.359.0/dist/umd/lucide.min.js"></script>
+  
+  <!-- Toastify JS -->
+  <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+  
+  <!-- Main Application Script -->
+  <script src="app.js"></script>
+</body>
+</html>
